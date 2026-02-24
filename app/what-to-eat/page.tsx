@@ -371,19 +371,26 @@ export default function WhatToEatPage() {
       securityJsCode: AMAP_CONFIG.securityJsCode,
     }
 
-    AMapLoader.load({
-      key: AMAP_CONFIG.key,
-      version: "2.0",
-      plugins: ["AMap.PlaceSearch", "AMap.Geolocation"],
-    })
-      .then((AMap) => {
+    // Only load AMap if we are in location mode (lazy load) or if it's not loaded yet
+    // But here we load it on mount to be ready
+    if (!(window as any).AMap) {
+       AMapLoader.load({
+        key: AMAP_CONFIG.key,
+        version: "2.0",
+        plugins: ["AMap.PlaceSearch", "AMap.Geolocation"],
+      })
+        .then((AMap) => {
+          setAmapLoaded(true)
+          console.log("AMap loaded")
+        })
+        .catch((e) => {
+          console.error(e)
+          // toast.error("地图加载失败，请检查配置") 
+          // Suppress error toast on initial load to avoid annoyance if not using map
+        })
+    } else {
         setAmapLoaded(true)
-        console.log("AMap loaded")
-      })
-      .catch((e) => {
-        console.error(e)
-        toast.error("地图加载失败，请检查配置")
-      })
+    }
 
     return () => {
       // Cleanup if needed
@@ -485,8 +492,22 @@ export default function WhatToEatPage() {
   // --- Location Mode Logic ---
   const getLocationAndSearch = () => {
     // Ensure window and AMap are available
-    if (typeof window === 'undefined' || !amapLoaded || !(window as any).AMap) {
-      toast.warning("地图组件正在加载中，请稍后...")
+    if (typeof window === 'undefined') return
+
+    // If AMap is not loaded, try to load it first
+    if (!amapLoaded || !(window as any).AMap) {
+       toast.info("正在加载地图组件...")
+       AMapLoader.load({
+        key: AMAP_CONFIG.key,
+        version: "2.0",
+        plugins: ["AMap.PlaceSearch", "AMap.Geolocation"],
+      }).then(() => {
+          setAmapLoaded(true)
+          // Retry search after load
+          setTimeout(() => getLocationAndSearch(), 500)
+      }).catch(() => {
+          toast.error("地图加载失败，请检查网络")
+      })
       return
     }
 
